@@ -7,6 +7,7 @@ import android.content.*;
 import android.content.pm.ResolveInfo;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.view.*;
 import android.view.inputmethod.EditorInfo;
