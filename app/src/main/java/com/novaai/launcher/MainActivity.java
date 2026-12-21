@@ -3,79 +3,79 @@ package com.novaai.launcher;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.content.Intent;
-import android.content.SharedPreferences;
+import android.content.*;
 import android.content.pm.ResolveInfo;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.BitmapFactory;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.BitmapDrawable;
+import android.graphics.*;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
-import android.view.Gravity;
-import android.view.View;
-import android.view.WindowInsets;
+import android.view.*;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
-import android.content.Context;
 import android.widget.*;
-import android.text.TextWatcher;
-import android.text.Editable;
-import java.io.InputStream;
-import java.text.SimpleDateFormat;
+import android.text.*;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import java.io.*;
+import java.net.*;
+import java.text.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
-    private final int INK=Color.rgb(35,38,34);
-    private final int MUTED=Color.rgb(119,122,112);
-    private final int PAPER=Color.rgb(246,245,239);
-    private final int CARD=Color.rgb(255,255,252);
-    private final int SAGE=Color.rgb(221,229,211);
-    private final int SAND=Color.rgb(235,226,210);
 
-    private EditText assistantInput;
-    private final List<ResolveInfo> apps=new ArrayList<>();
-    private SharedPreferences prefs;
+    private final int BG = Color.rgb(9,11,16);
+    private final int CARD = Color.rgb(27,32,44);
+    private final int CARD2 = Color.rgb(23,29,41);
+    private final int WHITE = Color.rgb(242,244,250);
+    private final int MUTED = Color.rgb(151,160,177);
+    private final int ACCENT = Color.rgb(185,201,255);
+
     private LinearLayout root;
+    private EditText assistantInput;
+    private TextView weatherTemp, weatherDesc, weatherDetails;
+    private TextView forecast;
+    private SharedPreferences prefs;
+    private final List<ResolveInfo> apps = new ArrayList<>();
 
     private int dp(int v) {
-        return (int)(v*getResources().getDisplayMetrics().density+.5f);
+        return (int)(v * getResources().getDisplayMetrics().density + .5f);
     }
 
-    private GradientDrawable shape(int color,int radius) {
-        GradientDrawable d=new GradientDrawable();
+    private GradientDrawable shape(int color, int radius) {
+        GradientDrawable d = new GradientDrawable();
         d.setColor(color);
         d.setCornerRadius(dp(radius));
         return d;
     }
 
     private LinearLayout column() {
-        LinearLayout l=new LinearLayout(this);
+        LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         return l;
     }
 
-    private LinearLayout.LayoutParams lp(int w,int h) {
+    private LinearLayout.LayoutParams lp(int w, int h) {
         return new LinearLayout.LayoutParams(
-            w<0?w:dp(w),h<0?h:dp(h));
+            w < 0 ? w : dp(w),
+            h < 0 ? h : dp(h)
+        );
     }
 
-    private TextView text(String value,int size,int color,boolean bold) {
-        TextView t=new TextView(this);
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView t = new TextView(this);
         t.setText(value);
         t.setTextSize(size);
         t.setTextColor(color);
-        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        if (bold) t.setTypeface(null, Typeface.BOLD);
         return t;
     }
 
-    private void gap(LinearLayout box,int h) {
-        box.addView(new View(this),lp(1,h));
+    private void gap(LinearLayout box, int h) {
+        box.addView(new View(this), lp(1,h));
     }
 
-    private LinearLayout card(int color,int radius,int pad) {
-        LinearLayout c=column();
-        c.setPadding(dp(pad),dp(pad),dp(pad),dp(pad));
+    private LinearLayout card(int color, int radius, int padding) {
+        LinearLayout c = column();
+        c.setPadding(dp(padding),dp(padding),dp(padding),dp(padding));
         c.setBackground(shape(color,radius));
         return c;
     }
@@ -84,64 +84,94 @@ public class MainActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
 
-        if(android.os.Build.VERSION.SDK_INT>=30) {
-            getWindow().setDecorFitsSystemWindows(false);
-        }
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(0);
 
-        getWindow().setStatusBarColor(PAPER);
-        getWindow().setNavigationBarColor(PAPER);
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR |
-            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-
-        prefs=getSharedPreferences("nova_settings",MODE_PRIVATE);
+        prefs = getSharedPreferences("nova_settings",MODE_PRIVATE);
         loadApps();
         showHome();
+        loadWeather();
     }
 
-    private void applyInsets(LinearLayout view) {
-        view.setOnApplyWindowInsetsListener((v,insets)->{
-            int top=0,bottom=0,left=0,right=0;
-            if(android.os.Build.VERSION.SDK_INT>=30) {
-                android.graphics.Insets i=insets.getInsets(
-                    WindowInsets.Type.systemBars());
-                top=i.top;
-                bottom=i.bottom;
-                left=i.left;
-                right=i.right;
-            } else {
-                top=insets.getSystemWindowInsetTop();
-                bottom=insets.getSystemWindowInsetBottom();
-            }
-            v.setPadding(dp(22)+left,dp(18)+top,
-                dp(22)+right,dp(10)+bottom);
-            return insets;
-        });
-        view.requestApplyInsets();
+    // POZADINA BEZ RAZVLACENJA
+
+    private class WallpaperDrawable extends Drawable {
+        private final Bitmap bitmap;
+        private final Paint paint = new Paint(3);
+        private final Matrix matrix = new Matrix();
+        private final BitmapShader shader;
+
+        WallpaperDrawable(Bitmap b) {
+            bitmap = b;
+            shader = new BitmapShader(
+                bitmap,
+                Shader.TileMode.CLAMP,
+                Shader.TileMode.CLAMP
+            );
+            paint.setShader(shader);
+        }
+
+        @Override
+        protected void onBoundsChange(Rect bounds) {
+            float scale = Math.max(
+                (float)bounds.width()/bitmap.getWidth(),
+                (float)bounds.height()/bitmap.getHeight()
+            );
+            float x = (bounds.width()-bitmap.getWidth()*scale)/2f;
+            float y = (bounds.height()-bitmap.getHeight()*scale)/2f;
+            matrix.setScale(scale,scale);
+            matrix.postTranslate(x,y);
+            shader.setLocalMatrix(matrix);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            canvas.drawRect(getBounds(),paint);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter filter) {
+            paint.setColorFilter(filter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.OPAQUE;
+        }
     }
 
     private void setWallpaper() {
-        String saved=prefs.getString("wallpaper","");
-        if(saved.isEmpty()) {
-            root.setBackgroundColor(PAPER);
+        String saved = prefs.getString("wallpaper","");
+        if (saved.isEmpty()) {
+            root.setBackgroundColor(BG);
             return;
         }
+
         try {
-            InputStream in=getContentResolver().openInputStream(Uri.parse(saved));
-            android.graphics.Bitmap bitmap=BitmapFactory.decodeStream(in);
-            if(in!=null)in.close();
-            if(bitmap!=null) {
-                BitmapDrawable bg=new BitmapDrawable(getResources(),bitmap);
-                bg.setGravity(Gravity.FILL);
-                root.setBackground(bg);
+            InputStream in = getContentResolver().openInputStream(
+                Uri.parse(saved)
+            );
+            Bitmap bitmap = BitmapFactory.decodeStream(in);
+            if (in != null) in.close();
+
+            if (bitmap != null) {
+                root.setBackground(new WallpaperDrawable(bitmap));
+            } else {
+                root.setBackgroundColor(BG);
             }
-        } catch(Exception e) {
-            root.setBackgroundColor(PAPER);
+        } catch (Exception e) {
+            root.setBackgroundColor(BG);
         }
     }
 
     private void chooseWallpaper() {
-        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("image/*");
         startActivityForResult(i,101);
@@ -150,291 +180,510 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
-        if(requestCode==101 && resultCode==RESULT_OK && data!=null) {
-            Uri uri=data.getData();
-            if(uri!=null) {
+
+        if (requestCode == 101 && resultCode == RESULT_OK && data != null) {
+            Uri uri = data.getData();
+            if (uri != null) {
                 try {
                     getContentResolver().takePersistableUriPermission(
-                        uri,data.getFlags() &
-                        (Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                        uri,
+                        data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    );
                 } catch(Exception ignored) {}
+
                 prefs.edit().putString("wallpaper",uri.toString()).apply();
                 setWallpaper();
             }
         }
     }
 
-    private void resetWallpaper() {
-        prefs.edit().remove("wallpaper").apply();
-        root.setBackgroundColor(PAPER);
-        Toast.makeText(this,"Originalna pozadina je vraćena.",
-            Toast.LENGTH_SHORT).show();
+    // DATUM
+
+    private String currentDate() {
+        return new SimpleDateFormat(
+            "EEEE, d. MMMM",
+            new Locale("sr","RS")
+        ).format(new Date());
     }
 
+    // VREMENSKA PROGNOZA - OPEN METEO
+
+    private void loadWeather() {
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+
+            try {
+                URL url = new URL(
+                    "https://api.open-meteo.com/v1/forecast" +
+                    "?latitude=44.88&longitude=20.53" +
+                    "&current=temperature_2m,apparent_temperature," +
+                    "relative_humidity_2m,weather_code,wind_speed_10m" +
+                    "&daily=temperature_2m_max,temperature_2m_min,weather_code" +
+                    "&forecast_days=7&timezone=Europe%2FBelgrade"
+                );
+
+                connection = (HttpURLConnection)url.openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(10000);
+
+                BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(connection.getInputStream())
+                );
+
+                StringBuilder result = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    result.append(line);
+                }
+                reader.close();
+
+                JSONObject data = new JSONObject(result.toString());
+                JSONObject current = data.getJSONObject("current");
+
+                double temp = current.getDouble("temperature_2m");
+                double feels = current.getDouble("apparent_temperature");
+                double wind = current.getDouble("wind_speed_10m");
+                int humidity = current.getInt("relative_humidity_2m");
+                int code = current.getInt("weather_code");
+
+                JSONObject daily = data.getJSONObject("daily");
+                JSONArray dates = daily.getJSONArray("time");
+                JSONArray max = daily.getJSONArray("temperature_2m_max");
+                JSONArray min = daily.getJSONArray("temperature_2m_min");
+                JSONArray codes = daily.getJSONArray("weather_code");
+
+                StringBuilder week = new StringBuilder();
+
+                for (int i=0; i<dates.length(); i++) {
+                    String day = dayName(dates.getString(i));
+                    week.append(day)
+                        .append("   ")
+                        .append(Math.round(max.getDouble(i)))
+                        .append("° / ")
+                        .append(Math.round(min.getDouble(i)))
+                        .append("°")
+                        .append("\n");
+                }
+
+                String description = weatherName(code);
+                String icon = weatherIcon(code);
+
+                runOnUiThread(() -> {
+                    weatherTemp.setText(Math.round(temp)+"°");
+                    weatherDesc.setText(icon+"  "+description);
+                    weatherDetails.setText(
+                        "Osećaj "+Math.round(feels)+"°  ·  " +
+                        "Vetar "+Math.round(wind)+" km/h  ·  " +
+                        "Vlažnost "+humidity+"%"
+                    );
+                    forecast.setText(week.toString());
+                });
+
+            } catch(Exception e) {
+                runOnUiThread(() -> {
+                    weatherDesc.setText("Prognoza trenutno nije dostupna");
+                    weatherDetails.setText("Proveri internet vezu.");
+                });
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }).start();
+    }
+
+    private String dayName(String date) {
+        try {
+            Date d = new SimpleDateFormat("yyyy-MM-dd",Locale.US).parse(date);
+            return new SimpleDateFormat("EEE",new Locale("sr","RS"))
+                .format(d);
+        } catch(Exception e) {
+            return date;
+        }
+    }
+
+    private String weatherName(int code) {
+        if(code==0) return "Vedro";
+        if(code<=3) return "Delimično oblačno";
+        if(code<=48) return "Magla";
+        if(code<=57) return "Rosulja";
+        if(code<=67) return "Kiša";
+        if(code<=77) return "Sneg";
+        if(code<=82) return "Pljuskovi";
+        if(code<=86) return "Snežni pljuskovi";
+        if(code>=95) return "Grmljavina";
+        return "Promenljivo";
+    }
+
+    private String weatherIcon(int code) {
+        if(code==0) return "☀";
+        if(code<=3) return "☁";
+        if(code<=48) return "〰";
+        if(code<=67) return "🌧";
+        if(code<=86) return "❄";
+        return "⛈";
+    }
+
+    // POCETNI EKRAN
+
     private void showHome() {
-        root=column();
-        root.setBackgroundColor(PAPER);
-        applyInsets(root);
+        root = column();
+        root.setBackgroundColor(BG);
         setWallpaper();
 
-        ScrollView scroll=new ScrollView(this);
-        LinearLayout page=column();
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
 
-        LinearLayout top=new LinearLayout(this);
+        LinearLayout page = column();
+        page.setPadding(dp(22),dp(20),dp(22),dp(20));
+
+        LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(text("nova",20,INK,true));
-        top.addView(text("  •  AI",13,MUTED,false));
+
+        top.addView(text("NOVA",20,WHITE,true));
+        top.addView(text("  AI",13,ACCENT,true));
+
         top.addView(new View(this),
             new LinearLayout.LayoutParams(0,1,1));
 
-        TextView wallpaper=text("◉",25,INK,true);
+        TextView wallpaper = text("▧",25,WHITE,true);
         wallpaper.setGravity(Gravity.CENTER);
-        wallpaper.setOnClickListener(v->chooseWallpaper());
-        wallpaper.setOnLongClickListener(v->{
-            resetWallpaper();
+        wallpaper.setOnClickListener(v -> chooseWallpaper());
+        wallpaper.setOnLongClickListener(v -> {
+            prefs.edit().remove("wallpaper").apply();
+            root.setBackgroundColor(BG);
+            Toast.makeText(this,"Pozadina je vraćena.",Toast.LENGTH_SHORT).show();
             return true;
         });
-        top.addView(wallpaper,lp(44,44));
+        top.addView(wallpaper,lp(45,45));
         page.addView(top);
 
-        gap(page,25);
-        String date=new SimpleDateFormat(
-            "EEEE, d. MMMM",new Locale("sr","RS"))
-            .format(new Date());
-        page.addView(text(date.toUpperCase(new Locale("sr","RS")),
-            11,MUTED,true));
-        gap(page,5);
-        page.addView(text("Dobro došao.",34,INK,false));
+        gap(page,22);
         page.addView(text(
-            "Hajde da pojednostavimo tvoj dan.",14,MUTED,false));
+            currentDate().toUpperCase(new Locale("sr","RS")),
+            12,MUTED,true
+        ));
 
-        gap(page,20);
-        LinearLayout hero=card(SAND,28,20);
-        hero.addView(text("TVOJ LIČNI ASISTENT",10,MUTED,true));
-        gap(hero,12);
-        hero.addView(text("Šta želiš da\nuradimo danas?",27,INK,true));
-        gap(hero,16);
+        gap(page,7);
+        page.addView(text("Dobro veče.",34,WHITE,false));
+        page.addView(text(
+            "Tvoj telefon. Tvoj svet.",
+            15,MUTED,false
+        ));
 
-        assistantInput=new EditText(this);
+        // VREMENSKA KARTICA
+
+        gap(page,23);
+        LinearLayout weather = card(CARD,27,19);
+
+        LinearLayout weatherHead = new LinearLayout(this);
+        weatherHead.setGravity(Gravity.CENTER_VERTICAL);
+        weatherHead.addView(text("OVČA · BEOGRAD",12,MUTED,true));
+        weatherHead.addView(new View(this),
+            new LinearLayout.LayoutParams(0,1,1));
+        weatherHead.addView(text("◉",25,ACCENT,true));
+        weather.addView(weatherHead);
+
+        gap(weather,16);
+
+        LinearLayout tempRow = new LinearLayout(this);
+        tempRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        weatherTemp = text("--°",42,WHITE,false);
+        tempRow.addView(weatherTemp);
+
+        LinearLayout weatherWords = column();
+        weatherWords.setPadding(dp(12),0,0,0);
+        weatherDesc = text("Učitavanje prognoze...",17,WHITE,true);
+        weatherDetails = text("Preuzimanje podataka...",12,MUTED,false);
+        weatherWords.addView(weatherDesc);
+        weatherWords.addView(weatherDetails);
+        tempRow.addView(weatherWords);
+
+        weather.addView(tempRow);
+
+        gap(weather,18);
+        View line = new View(this);
+        line.setBackgroundColor(Color.rgb(62,70,88));
+        weather.addView(line,lp(-1,1));
+
+        gap(weather,14);
+        weather.addView(text("PROGNOZA ZA 7 DANA",10,MUTED,true));
+        gap(weather,8);
+
+        forecast = text("Preuzimanje prognoze...",13,WHITE,false);
+        forecast.setLineSpacing(dp(5),1f);
+        weather.addView(forecast);
+
+        page.addView(weather);
+
+        // AI KARTICA
+
+        gap(page,17);
+        LinearLayout ai = card(CARD,27,19);
+
+        LinearLayout aiHead = new LinearLayout(this);
+        aiHead.setGravity(Gravity.CENTER_VERTICAL);
+
+        aiHead.addView(text("✧",32,ACCENT,true));
+        TextView aiTitle = text("  Nova AI",21,WHITE,true);
+        aiHead.addView(aiTitle);
+
+        aiHead.addView(new View(this),
+            new LinearLayout.LayoutParams(0,1,1));
+
+        TextView online = text("ChatGPT",12,Color.rgb(140,220,180),true);
+        aiHead.addView(online);
+
+        ai.addView(aiHead);
+        gap(ai,14);
+
+        assistantInput = new EditText(this);
         assistantInput.setSingleLine(true);
-        assistantInput.setTextSize(14);
-        assistantInput.setTextColor(INK);
+        assistantInput.setTextSize(15);
+        assistantInput.setTextColor(WHITE);
         assistantInput.setHintTextColor(MUTED);
-        assistantInput.setHint("Pitaj Nova AI bilo šta…");
-        assistantInput.setPadding(dp(16),dp(13),dp(16),dp(13));
-        assistantInput.setBackground(shape(CARD,18));
+        assistantInput.setHint("Pitaj me bilo šta...");
+        assistantInput.setPadding(dp(15),dp(12),dp(15),dp(12));
+        assistantInput.setBackground(shape(CARD2,17));
         assistantInput.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        hero.addView(assistantInput,lp(-1,52));
+        ai.addView(assistantInput,lp(-1,52));
 
-        assistantInput.setOnEditorActionListener((v,a,e)->{
-            String q=assistantInput.getText().toString().trim();
-            if(!q.isEmpty())
-                Toast.makeText(this,
-                    "AI povezivanje ćemo dodati naknadno.",
-                    Toast.LENGTH_LONG).show();
+        assistantInput.setOnEditorActionListener((v,action,event) -> {
+            openChatGPT();
             return true;
         });
-        page.addView(hero);
+
+        gap(ai,12);
+        TextView ask = text("✧  Razgovaraj sa svojim AI asistentom     →",
+            13,ACCENT,true);
+        ask.setOnClickListener(v -> openChatGPT());
+        ai.addView(ask);
+
+        page.addView(ai);
+
+        // PRECICE
 
         gap(page,22);
-        page.addView(text("Brze ideje",19,INK,true));
-        gap(page,11);
 
-        LinearLayout row1=new LinearLayout(this);
-        row1.addView(suggestion("☼","Organizuj moj dan",
-            "Planovi i obaveze",SAGE),
-            new LinearLayout.LayoutParams(0,dp(112),1));
-        row1.addView(new View(this),lp(10,1));
-        row1.addView(suggestion("⌖","Pronađi mesto",
-            "U blizini i na putu",CARD),
-            new LinearLayout.LayoutParams(0,dp(112),1));
-        page.addView(row1);
+        LinearLayout shortcuts = new LinearLayout(this);
+        shortcuts.setGravity(Gravity.CENTER);
 
-        gap(page,10);
-        LinearLayout row2=new LinearLayout(this);
-        row2.addView(suggestion("↗","Pošalji poruku",
-            "Brzo do razgovora",CARD),
-            new LinearLayout.LayoutParams(0,dp(112),1));
-        row2.addView(new View(this),lp(10,1));
-        row2.addView(suggestion("▦","Otvori aplikacije",
-            "Sve na jednom mestu",SAGE),
-            new LinearLayout.LayoutParams(0,dp(112),1));
-        page.addView(row2);
+        shortcuts.addView(shortcut("☎","Telefon",() ->
+            openIntent(new Intent(Intent.ACTION_DIAL))));
 
-        gap(page,22);
-        LinearLayout today=card(CARD,24,17);
-        today.addView(text("TVOJ DAN",10,MUTED,true));
-        gap(today,13);
-        LinearLayout weather=new LinearLayout(this);
-        weather.setGravity(Gravity.CENTER_VERTICAL);
-        weather.addView(text("☀",31,
-            Color.rgb(194,151,76),false));
-        LinearLayout words=column();
-        words.setPadding(dp(12),0,0,0);
-        words.addView(text("Lep dan za nove planove",15,INK,true));
-        words.addView(text("Tvoj prostor, tvoj tempo.",12,MUTED,false));
-        weather.addView(words);
-        today.addView(weather);
-        page.addView(today);
+        shortcuts.addView(shortcut("◯","Poruke",() -> {
+            Intent i = new Intent(Intent.ACTION_MAIN);
+            i.addCategory(Intent.CATEGORY_APP_MESSAGING);
+            openIntent(i);
+        }));
+
+        shortcuts.addView(shortcut("▣","Kamera",() -> {
+            Intent i = new Intent("android.media.action.IMAGE_CAPTURE");
+            openIntent(i);
+        }));
+
+        shortcuts.addView(shortcut("⚙","Aplikacije",() -> showApps()));
+
+        page.addView(shortcuts);
 
         gap(page,20);
-        TextView footer=text(
-            "Manje aplikacija. Više života.",12,MUTED,false);
-        footer.setGravity(Gravity.CENTER);
-        page.addView(footer);
+        TextView reset = text(
+            "Drži ikonicu pozadine za vraćanje originalne.",
+            11,MUTED,false
+        );
+        reset.setGravity(Gravity.CENTER);
+        page.addView(reset);
 
         scroll.addView(page);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
 
-        LinearLayout dock=new LinearLayout(this);
+        // DONJA NAVIGACIJA
+
+        LinearLayout dock = new LinearLayout(this);
         dock.setGravity(Gravity.CENTER);
         dock.setBackgroundColor(CARD);
 
-        TextView home=dockButton("⌂","Početak");
-        home.setOnClickListener(v->showHome());
-        dock.addView(home,new LinearLayout.LayoutParams(0,dp(55),1));
+        TextView home = dockButton("⌂","Početak");
+        home.setOnClickListener(v -> showHome());
+        dock.addView(home,new LinearLayout.LayoutParams(0,dp(58),1));
 
-        TextView all=dockButton("▦","Aplikacije");
-        all.setOnClickListener(v->showApps());
-        dock.addView(all,new LinearLayout.LayoutParams(0,dp(55),1));
+        TextView appsButton = dockButton("▦","Aplikacije");
+        appsButton.setOnClickListener(v -> showApps());
+        dock.addView(appsButton,new LinearLayout.LayoutParams(0,dp(58),1));
 
-        TextView ai=dockButton("✳","Asistent");
-        ai.setOnClickListener(v->{
-            assistantInput.requestFocus();
-            ((InputMethodManager)getSystemService(
-                INPUT_METHOD_SERVICE)).showSoftInput(
-                assistantInput,InputMethodManager.SHOW_IMPLICIT);
-        });
-        dock.addView(ai,new LinearLayout.LayoutParams(0,dp(55),1));
+        TextView aiButton = dockButton("✧","AI");
+        aiButton.setOnClickListener(v -> openChatGPT());
+        dock.addView(aiButton,new LinearLayout.LayoutParams(0,dp(58),1));
 
         root.addView(dock);
         setContentView(root);
     }
 
-    private LinearLayout suggestion(
-        String icon,String title,String detail,int bg) {
-        LinearLayout c=card(bg,21,14);
-        c.addView(text(icon,22,INK,false));
-        gap(c,7);
-        c.addView(text(title,14,INK,true));
-        c.addView(text(detail,11,MUTED,false));
+    private LinearLayout shortcut(String symbol,String name,Runnable action) {
+        LinearLayout item = column();
+        item.setGravity(Gravity.CENTER);
+        item.setPadding(dp(3),dp(4),dp(3),dp(4));
 
-        c.setOnClickListener(v->{
-            if(title.equals("Otvori aplikacije")) {
-                showApps();
-            } else if(title.equals("Organizuj moj dan")) {
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW,
-                        Uri.parse("content://com.android.calendar/time/")));
-                } catch(Exception e) {
-                    Toast.makeText(this,"Kalendar nije pronađen.",
-                        Toast.LENGTH_SHORT).show();
-                }
-            } else if(title.equals("Pronađi mesto")) {
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW,
-                        Uri.parse("geo:0,0?q=")));
-                } catch(Exception e) {
-                    Toast.makeText(this,"Mape nisu pronađene.",
-                        Toast.LENGTH_SHORT).show();
-                }
-            } else if(title.equals("Pošalji poruku")) {
-                try {
-                    startActivity(new Intent(Intent.ACTION_SENDTO,
-                        Uri.parse("smsto:")));
-                } catch(Exception e) {
-                    Toast.makeText(this,"Poruke nisu pronađene.",
-                        Toast.LENGTH_SHORT).show();
-                }
-            }
-        });
-        return c;
+        TextView icon = text(symbol,25,WHITE,true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(shape(CARD,19));
+        item.addView(icon,lp(58,58));
+
+        gap(item,7);
+        TextView label = text(name,12,MUTED,false);
+        label.setGravity(Gravity.CENTER);
+        item.addView(label);
+
+        item.setOnClickListener(v -> action.run());
+
+        LinearLayout.LayoutParams p =
+            new LinearLayout.LayoutParams(0,-2,1);
+        return item;
     }
 
-    private TextView dockButton(String icon,String label) {
-        TextView t=text(icon+"\n"+label,12,INK,true);
+    private void openIntent(Intent intent) {
+        try {
+            startActivity(intent);
+        } catch(Exception e) {
+            Toast.makeText(this,"Aplikacija nije pronađena.",
+                Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // CHATGPT
+
+    private void openChatGPT() {
+        String question = assistantInput == null ? "" :
+            assistantInput.getText().toString().trim();
+
+        try {
+            if (!question.isEmpty()) {
+                Intent share = new Intent(Intent.ACTION_SEND);
+                share.setType("text/plain");
+                share.putExtra(Intent.EXTRA_TEXT,question);
+                share.setPackage("com.openai.chatgpt");
+                startActivity(share);
+                return;
+            }
+
+            Intent launch = getPackageManager()
+                .getLaunchIntentForPackage("com.openai.chatgpt");
+
+            if (launch != null) {
+                startActivity(launch);
+            } else {
+                startActivity(new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://chatgpt.com")));
+            }
+        } catch(Exception e) {
+            startActivity(new Intent(Intent.ACTION_VIEW,
+                Uri.parse("https://chatgpt.com")));
+        }
+    }
+
+    private TextView dockButton(String symbol,String label) {
+        TextView t = text(symbol+"\n"+label,13,WHITE,true);
         t.setGravity(Gravity.CENTER);
         return t;
     }
 
+    // APLIKACIJE
+
     private void loadApps() {
-        Intent intent=new Intent(Intent.ACTION_MAIN,null);
+        Intent intent = new Intent(Intent.ACTION_MAIN,null);
         intent.addCategory(Intent.CATEGORY_LAUNCHER);
+
         apps.clear();
         apps.addAll(getPackageManager().queryIntentActivities(intent,0));
-        Collections.sort(apps,(a,b)->
+
+        Collections.sort(apps,(a,b) ->
             a.loadLabel(getPackageManager()).toString()
             .compareToIgnoreCase(
-            b.loadLabel(getPackageManager()).toString()));
+                b.loadLabel(getPackageManager()).toString()
+            )
+        );
     }
 
     private void showApps() {
-        LinearLayout page=column();
-        page.setBackgroundColor(PAPER);
-        applyInsets(page);
+        LinearLayout page = column();
+        page.setBackgroundColor(BG);
+        page.setPadding(dp(22),dp(20),dp(22),dp(10));
 
-        LinearLayout head=new LinearLayout(this);
+        LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back=text("‹",34,INK,false);
-        back.setOnClickListener(v->showHome());
+
+        TextView back = text("‹",35,WHITE,false);
+        back.setOnClickListener(v -> showHome());
         head.addView(back,lp(42,48));
-        head.addView(text("Aplikacije",25,INK,true));
+        head.addView(text("Aplikacije",25,WHITE,true));
         page.addView(head);
 
-        EditText search=new EditText(this);
+        EditText search = new EditText(this);
         search.setSingleLine(true);
-        search.setHint("Pretraži aplikacije…");
-        search.setTextColor(INK);
+        search.setHint("Pretraži aplikacije...");
+        search.setTextColor(WHITE);
         search.setHintTextColor(MUTED);
         search.setPadding(dp(16),dp(10),dp(16),dp(10));
         search.setBackground(shape(CARD,18));
-        LinearLayout.LayoutParams sp=lp(-1,50);
-        sp.topMargin=dp(14);
-        sp.bottomMargin=dp(12);
+
+        LinearLayout.LayoutParams sp = lp(-1,52);
+        sp.topMargin = dp(15);
+        sp.bottomMargin = dp(12);
         page.addView(search,sp);
 
-        ScrollView scroll=new ScrollView(this);
-        LinearLayout list=column();
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout list = column();
         scroll.addView(list);
         page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
 
-        Runnable fill=()->{
+        Runnable fill = () -> {
             list.removeAllViews();
-            String q=search.getText().toString().toLowerCase(Locale.ROOT);
-            for(ResolveInfo app:apps) {
-                String name=app.loadLabel(getPackageManager()).toString();
-                if(!name.toLowerCase(Locale.ROOT).contains(q))continue;
+            String q = search.getText().toString()
+                .toLowerCase(Locale.ROOT);
 
-                LinearLayout item=new LinearLayout(this);
+            for(ResolveInfo app : apps) {
+                String name = app.loadLabel(getPackageManager()).toString();
+                if(!name.toLowerCase(Locale.ROOT).contains(q)) continue;
+
+                LinearLayout item = new LinearLayout(this);
                 item.setGravity(Gravity.CENTER_VERTICAL);
-                item.setPadding(dp(8),dp(8),dp(8),dp(8));
+                item.setPadding(dp(9),dp(10),dp(9),dp(10));
 
-                ImageView icon=new ImageView(this);
+                ImageView icon = new ImageView(this);
                 icon.setImageDrawable(app.loadIcon(getPackageManager()));
-                item.addView(icon,lp(38,38));
+                item.addView(icon,lp(40,40));
 
-                TextView label=text(name,16,INK,false);
+                TextView label = text(name,16,WHITE,false);
                 label.setPadding(dp(14),0,0,0);
                 item.addView(label);
 
-                item.setOnClickListener(v->{
-                    Intent launch=getPackageManager()
+                item.setOnClickListener(v -> {
+                    Intent launch = getPackageManager()
                         .getLaunchIntentForPackage(
-                            app.activityInfo.packageName);
-                    if(launch!=null)startActivity(launch);
+                            app.activityInfo.packageName
+                        );
+                    if(launch != null) startActivity(launch);
                 });
+
                 list.addView(item);
             }
         };
 
         fill.run();
-        search.addTextChangedListener(new TextWatcher(){
-            public void beforeTextChanged(CharSequence s,int st,int c,int a){}
-            public void onTextChanged(CharSequence s,int st,int b,int count){
+
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s,int st,int c,int a) {}
+            public void onTextChanged(CharSequence s,int st,int before,int count) {
                 fill.run();
             }
-            public void afterTextChanged(Editable e){}
+            public void afterTextChanged(Editable e) {}
         });
+
         setContentView(page);
+    }
+
+    @Override
+    public void onBackPressed() {
+        showHome();
     }
 }
